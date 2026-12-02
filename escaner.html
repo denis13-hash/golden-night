@@ -65,6 +65,27 @@
   .stat{border:1px solid var(--line);border-radius:16px;padding:14px 16px;background:rgba(16,10,31,.6)}
   .stat b{display:block;font:400 30px/1 'Prata',serif;color:var(--cyan-l)}
   .stat span{display:block;margin-top:6px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+  .types{list-style:none;margin:-6px 0 18px;border:1px solid var(--line);border-radius:16px;background:rgba(16,10,31,.6);padding:4px 16px}
+  .types:empty{display:none}
+  .types li{display:flex;align-items:center;gap:10px;padding:11px 0;font-size:14.5px}
+  .types li + li{border-top:1px solid var(--line)}
+  .types i{width:9px;height:9px;border-radius:50%;flex:none;background:var(--c,var(--cream))}
+  .types span{flex:1;font-weight:600}
+  .types small{color:var(--dim);font-size:12.5px;margin-right:8px}
+  .types b{font:400 20px/1 'Prata',serif;color:var(--cream);min-width:2ch;text-align:right}
+  .money{margin:-6px 0 18px;border:1px solid rgba(243,196,78,.35);border-radius:16px;background:rgba(16,10,31,.6);padding:14px 16px 16px}
+  .money h3{font:600 12px/1 'Work Sans',sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin-bottom:6px}
+  .money ul{list-style:none}
+  .money li{display:flex;align-items:baseline;gap:10px;padding:9px 0;font-size:14px}
+  .money li + li{border-top:1px solid var(--line)}
+  .money li span{flex:1;font-weight:600}
+  .money li small{color:var(--dim);font-size:12.5px;font-variant-numeric:tabular-nums}
+  .money li b{font-weight:700;color:#9ff0b8;min-width:6ch;text-align:right;font-variant-numeric:tabular-nums}
+  .money li b.neg{color:var(--pink-l)}
+  .money-total{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;padding-top:12px;border-top:1px solid rgba(243,196,78,.35)}
+  .money-total small{display:block;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+  .money-total b{display:block;margin-top:5px;font:400 21px/1 'Prata',serif;font-variant-numeric:tabular-nums}
+  .money-total .win b{color:#9ff0b8;font-size:24px}
   .tile{display:flex;align-items:center;gap:16px;width:100%;text-align:left;padding:22px 20px;margin-bottom:12px;border-radius:20px;
     background:var(--card);border:1.5px solid var(--c);box-shadow:0 0 22px color-mix(in srgb,var(--c) 30%,transparent),inset 0 0 20px color-mix(in srgb,var(--c) 10%,transparent);transition:transform .15s}
   .tile:active{transform:scale(.98)}
@@ -145,6 +166,16 @@
       <div class="stat"><b id="st-dentro">–</b><span>Dentro</span></div>
       <div class="stat"><b id="st-pagadas">–</b><span>Vendidas</span></div>
     </div>
+    <ul class="types" id="st-tipos" aria-label="Vendidas por tipo"></ul>
+    <section class="money" id="st-dinero" aria-labelledby="t-dinero" hidden>
+      <h3 id="t-dinero">Dinero</h3>
+      <ul id="st-dinero-tipos"></ul>
+      <div class="money-total">
+        <div><small>Ingresos</small><b id="mt-ing"></b></div>
+        <div><small>Coste</small><b id="mt-coste"></b></div>
+        <div class="win"><small>Ganancia</small><b id="mt-gan"></b></div>
+      </div>
+    </section>
     <button class="tile t-scan" data-go="v-scan">
       <span class="ic"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M4 12h16"/></svg></span>
       <span><b>Escanear</b><small>Lee el QR de la entrada</small></span>
@@ -351,12 +382,50 @@
       if(!data || !data.ok){ $('empty').textContent = 'No se pudo cargar'; return; }
       $('st-dentro').textContent = $('ls-dentro').textContent = data.dentro;
       $('st-pagadas').textContent = $('ls-pagadas').textContent = data.pagadas;
+      pintarTipos(data.porTipo || []);
       escaneos = data.lista || [];
       pintarLista();
     }, function(){
       $('refresh').classList.remove('spin');
       $('empty').textContent = 'Sin conexión, pulsa actualizar';
     });
+  }
+
+  const COLOR_TIPO = { Individual:'#29D9FF', Bronce:'#E08A4A', Plata:'#C9D3E0', Golden:'#F3C44E' };
+  function pintarTipos(tipos){
+    const ul = $('st-tipos');
+    ul.textContent = '';
+    tipos.forEach(function(t){
+      const li = document.createElement('li');
+      const dot = document.createElement('i'); dot.style.setProperty('--c', COLOR_TIPO[t.tipo] || '');
+      const n = document.createElement('span'); n.textContent = t.tipo;
+      const d = document.createElement('small'); d.textContent = t.dentro + ' dentro';
+      const v = document.createElement('b'); v.textContent = t.vendidas;
+      li.append(dot, n, d, v);
+      ul.appendChild(li);
+    });
+    pintarDinero(tipos);
+  }
+
+  const euros = function(n){ return n.toLocaleString('es-ES', { maximumFractionDigits: 2 }) + ' €'; };
+  function pintarDinero(tipos){
+    const ul = $('st-dinero-tipos');
+    ul.textContent = '';
+    let ing = 0, coste = 0;
+    tipos.forEach(function(t){
+      ing += t.ingresos || 0; coste += t.coste || 0;
+      const li = document.createElement('li');
+      const n = document.createElement('span'); n.textContent = t.tipo;
+      const d = document.createElement('small'); d.textContent = euros(t.ingresos || 0) + ' − ' + euros(t.coste || 0);
+      const g = document.createElement('b'); g.textContent = ((t.ganancia || 0) >= 0 ? '+' : '') + euros(t.ganancia || 0);
+      if((t.ganancia || 0) < 0) g.className = 'neg';
+      li.append(n, d, g);
+      ul.appendChild(li);
+    });
+    $('mt-ing').textContent = euros(ing);
+    $('mt-coste').textContent = euros(coste);
+    $('mt-gan').textContent = euros(ing - coste);
+    $('st-dinero').hidden = !tipos.length;
   }
 
   function pintarLista(){
