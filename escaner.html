@@ -94,7 +94,9 @@
   .tile b{display:block;font:400 21px/1.15 'Prata',serif}
   .tile small{display:block;margin-top:5px;font-size:13px;color:var(--mute)}
   .tile .arrow{margin-left:auto;width:20px;height:20px;stroke:var(--dim);fill:none;stroke-width:2;flex:none}
-  .t-scan{--c:var(--pink)} .t-list{--c:var(--cyan)}
+  .t-scan{--c:var(--pink)} .t-list{--c:var(--cyan)} .t-gastos{--c:#F3C44E}
+  .del{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);color:var(--dim);font-size:20px;line-height:1;flex:none}
+  .item .amt{font-weight:700;font-variant-numeric:tabular-nums;color:var(--pink-l);flex:none}
   .logout{display:block;margin:22px auto 0;font-size:13.5px;color:var(--dim);text-decoration:underline;text-underline-offset:3px;padding:8px}
 
   /* escáner */
@@ -174,6 +176,9 @@
         <div><small>Ingresos</small><b id="mt-ing"></b></div>
         <div><small>Coste</small><b id="mt-coste"></b></div>
         <div class="win"><small>Ganancia</small><b id="mt-gan"></b></div>
+        <div><small>Gastos</small><b id="mt-gastos"></b></div>
+        <div></div>
+        <div class="win"><small>Beneficio final</small><b id="mt-neto"></b></div>
       </div>
     </section>
     <button class="tile t-scan" data-go="v-scan">
@@ -184,6 +189,11 @@
     <button class="tile t-list" data-go="v-list">
       <span class="ic"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg></span>
       <span><b>Entradas escaneadas</b><small>Quién ha entrado y a qué hora</small></span>
+      <svg class="arrow" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+    <button class="tile t-gastos" data-go="v-gastos">
+      <span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg></span>
+      <span><b>Gastos</b><small>Apunta lo que vais pagando</small></span>
       <svg class="arrow" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
     </button>
     <button class="logout" id="logout">Cerrar sesión</button>
@@ -210,6 +220,27 @@
         <button class="btn" id="manual-submit" type="submit">Comprobar</button>
       </form>
     </div>
+  </section>
+
+  <!-- GASTOS -->
+  <section class="view" id="v-gastos" aria-labelledby="t-gastos">
+    <div class="top">
+      <button class="back" data-go="v-home" aria-label="Volver al inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <h2 id="t-gastos">Gastos</h2>
+      <span class="chip" id="gastos-total">–</span>
+    </div>
+    <form id="gasto-form" novalidate>
+      <label class="field"><span>Concepto</span>
+        <input class="input" id="gasto-concepto" maxlength="80" placeholder="DJ, copas de champán, hielo…" autocomplete="off" required>
+      </label>
+      <label class="field"><span>Importe (€)</span>
+        <input class="input" id="gasto-importe" inputmode="decimal" placeholder="0,00" autocomplete="off" required>
+      </label>
+      <button class="btn" id="gasto-btn" type="submit" style="margin-top:6px">Añadir gasto</button>
+      <p class="msg" id="gasto-msg" role="alert"></p>
+    </form>
+    <ul class="list" id="gastos-list" style="margin-top:8px"></ul>
+    <p class="empty" id="gastos-empty">Todavía no hay gastos</p>
   </section>
 
   <!-- LISTA -->
@@ -268,7 +299,7 @@
     if(id !== 'v-scan') stopScanner();
     document.querySelectorAll('.view').forEach(function(v){ v.classList.toggle('on', v.id === id); });
     window.scrollTo(0, 0);
-    if(id === 'v-home' || id === 'v-list') cargarEscaneos();
+    if(id === 'v-home' || id === 'v-list' || id === 'v-gastos') cargarEscaneos();
   }
   document.querySelectorAll('[data-go]').forEach(function(b){
     b.addEventListener('click', function(){ go(b.getAttribute('data-go')); });
@@ -382,7 +413,9 @@
       if(!data || !data.ok){ $('empty').textContent = 'No se pudo cargar'; return; }
       $('st-dentro').textContent = $('ls-dentro').textContent = data.dentro;
       $('st-pagadas').textContent = $('ls-pagadas').textContent = data.pagadas;
+      gastos = data.gastos || [];
       pintarTipos(data.porTipo || []);
+      pintarGastos();
       escaneos = data.lista || [];
       pintarLista();
     }, function(){
@@ -407,7 +440,7 @@
     pintarDinero(tipos);
   }
 
-  const euros = function(n){ return n.toLocaleString('es-ES', { maximumFractionDigits: 2 }) + ' €'; };
+  const euros = function(n){ return n.toLocaleString('es-ES', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' €'; };
   function pintarDinero(tipos){
     const ul = $('st-dinero-tipos');
     ul.textContent = '';
@@ -425,8 +458,62 @@
     $('mt-ing').textContent = euros(ing);
     $('mt-coste').textContent = euros(coste);
     $('mt-gan').textContent = euros(ing - coste);
-    $('st-dinero').hidden = !tipos.length;
+    const tg = totalGastos();
+    $('mt-gastos').textContent = '− ' + euros(tg);
+    $('mt-neto').textContent = euros(ing - coste - tg);
+    $('mt-neto').style.color = ing - coste - tg < 0 ? 'var(--pink-l)' : '';
+    $('st-dinero').hidden = !tipos.length && !gastos.length;
   }
+
+  // ---------- Gastos ----------
+  let gastos = [];
+  function totalGastos(){ return gastos.reduce(function(s, g){ return s + g.importe; }, 0); }
+
+  function pintarGastos(){
+    const ul = $('gastos-list');
+    ul.textContent = '';
+    gastos.forEach(function(g){
+      const li = document.createElement('li'); li.className = 'item';
+      const who = document.createElement('div'); who.className = 'who';
+      const b = document.createElement('b'); b.textContent = g.concepto;
+      const sm = document.createElement('small'); sm.textContent = [g.fecha, g.user].filter(Boolean).join(' · ');
+      who.append(b, sm);
+      const amt = document.createElement('span'); amt.className = 'amt'; amt.textContent = '− ' + euros(g.importe);
+      const del = document.createElement('button'); del.className = 'del'; del.textContent = '×';
+      del.setAttribute('aria-label', 'Borrar gasto ' + g.concepto);
+      del.addEventListener('click', function(){
+        if(!confirm('¿Borrar "' + g.concepto + '" (' + euros(g.importe) + ')?')) return;
+        del.disabled = true;
+        smartRequest(api('borrarGasto', '&fila=' + g.fila + '&concepto=' + encodeURIComponent(g.concepto)), function(d){
+          if(!d || !d.ok){ $('gasto-msg').textContent = (d && d.error) || 'No se pudo borrar'; del.disabled = false; return; }
+          cargarEscaneos();
+        }, function(){ $('gasto-msg').textContent = 'Sin conexión, inténtalo de nuevo'; del.disabled = false; });
+      });
+      li.append(who, amt, del);
+      ul.appendChild(li);
+    });
+    $('gastos-empty').style.display = gastos.length ? 'none' : 'block';
+    $('gastos-total').textContent = 'Total ' + euros(totalGastos());
+  }
+
+  $('gasto-form').addEventListener('submit', function(e){
+    e.preventDefault();
+    const concepto = $('gasto-concepto').value.trim();
+    const importe = Number($('gasto-importe').value.trim().replace(',', '.'));
+    if(!concepto){ $('gasto-msg').textContent = 'Escribe en qué se ha gastado'; return; }
+    if(!(importe > 0)){ $('gasto-msg').textContent = 'Escribe un importe, por ejemplo 25,50'; return; }
+    $('gasto-msg').textContent = '';
+    $('gasto-btn').disabled = true; $('gasto-btn').textContent = 'Guardando…';
+    smartRequest(api('gasto', '&concepto=' + encodeURIComponent(concepto) + '&importe=' + encodeURIComponent(importe)), function(d){
+      $('gasto-btn').disabled = false; $('gasto-btn').textContent = 'Añadir gasto';
+      if(!d || !d.ok){ $('gasto-msg').textContent = (d && d.error) || 'No se pudo guardar'; return; }
+      $('gasto-concepto').value = ''; $('gasto-importe').value = '';
+      cargarEscaneos();
+    }, function(){
+      $('gasto-btn').disabled = false; $('gasto-btn').textContent = 'Añadir gasto';
+      $('gasto-msg').textContent = 'Sin conexión, inténtalo de nuevo';
+    });
+  });
 
   function pintarLista(){
     const q = $('search').value.trim().toLowerCase();
