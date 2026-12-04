@@ -446,12 +446,20 @@
     ul.textContent = '';
     let ing = 0, coste = 0;
     tipos.forEach(function(t){
+      // Individual: solo las 10 primeras nos cuestan 9 € cada una; el resto es beneficio limpio
+      if(t.tipo === 'Individual'){
+        const conCoste = Math.min(t.vendidas || 0, 10);
+        t.coste = conCoste * 9;
+        t.ganancia = (t.ingresos || 0) - t.coste;
+        t.nota = conCoste + ' × 9 € de coste · ' + Math.max((t.vendidas || 0) - 10, 0) + ' sin coste';
+      }
       ing += t.ingresos || 0; coste += t.coste || 0;
       const li = document.createElement('li');
       const n = document.createElement('span'); n.textContent = t.tipo;
       const d = document.createElement('small'); d.textContent = euros(t.ingresos || 0) + ' − ' + euros(t.coste || 0);
       const g = document.createElement('b'); g.textContent = ((t.ganancia || 0) >= 0 ? '+' : '') + euros(t.ganancia || 0);
       if((t.ganancia || 0) < 0) g.className = 'neg';
+      if(t.nota){ d.appendChild(document.createElement('br')); d.appendChild(document.createTextNode(t.nota)); }
       li.append(n, d, g);
       ul.appendChild(li);
     });
