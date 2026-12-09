@@ -187,6 +187,7 @@ header.nav.solid{background:rgba(7,3,15,.96);border-color:rgba(255,46,170,.18)}
 .qr-form input::placeholder{color:rgba(247,238,254,.62)}
 .qr-form input:focus,.qr-form select:focus{outline:none;border-color:var(--pink);box-shadow:0 0 0 4px rgba(255,46,170,.15)}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#qr-extra .row2{margin-top:14px}
 @media (max-width:620px){.row2{grid-template-columns:1fr}.book{padding:26px}}
 .payment-block{margin-top:8px}
 .payment-btn{display:block;width:100%;padding:18px;border-radius:999px;border:0;cursor:pointer;text-align:center;text-decoration:none;
@@ -561,11 +562,20 @@ footer{border-top:1px solid rgba(255,46,170,.2);padding:56px 0 120px;background:
             </select>
             <p class="field-err" id="qr-type-err" hidden></p>
           </div>
+          <div class="field">
+            <label for="qr-qty">Cuántas entradas</label>
+            <select id="qr-qty">
+              <option value="1" selected>1 entrada</option>
+              <option value="3">3 entradas · un solo pago</option>
+              <option value="5">5 entradas · un solo pago</option>
+            </select>
+          </div>
           <div class="field"><label for="qr-name">Nombre completo</label><input type="text" id="qr-name" placeholder="Nombre y apellidos" autocomplete="name" maxlength="80" required aria-describedby="qr-name-err"><p class="field-err" id="qr-name-err" hidden></p></div>
           <div class="row2">
             <div class="field"><label for="qr-email">Email</label><input type="email" id="qr-email" placeholder="Aquí te llega el QR" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" maxlength="120" required aria-describedby="qr-email-err"><p class="field-err" id="qr-email-err" hidden></p></div>
             <div class="field"><label for="qr-phone">Teléfono</label><input type="tel" id="qr-phone" placeholder="Por si hay algún problema" autocomplete="tel" inputmode="tel" maxlength="20" required aria-describedby="qr-phone-err"><p class="field-err" id="qr-phone-err" hidden></p></div>
           </div>
+          <div id="qr-extra"></div>
           <p class="form-msg" id="qr-form-msg" role="alert" hidden></p>
           <div class="payment-block">
             <button type="button" class="payment-btn" id="payment-btn">Selecciona un tipo de entrada arriba</button>
@@ -879,12 +889,14 @@ footer{border-top:1px solid rgba(255,46,170,.2);padding:56px 0 120px;background:
 
   function updatePaymentButton(){
     const type = document.getElementById('qr-type').value;
+    const qty = Number(document.getElementById('qr-qty').value);
     const btn = document.getElementById('payment-btn');
     if(!type){
       btn.textContent = 'Selecciona un tipo de entrada arriba';
       btn.classList.add('disabled');
     } else {
-      btn.textContent = 'Reservar y pagar ' + type.split('—')[1].trim();
+      const precio = parseInt(type.split('—')[1], 10);
+      btn.textContent = 'Reservar y pagar ' + (qty > 1 ? qty + ' entradas · ' : '') + (precio * qty) + '€';
       btn.classList.remove('disabled');
     }
   }
@@ -895,6 +907,29 @@ footer{border-top:1px solid rgba(255,46,170,.2);padding:56px 0 120px;background:
   }
 
   document.getElementById('qr-type').addEventListener('change', updatePaymentButton);
+  document.getElementById('qr-qty').addEventListener('change', updatePaymentButton);
+  // Una entrada por persona: nombre y teléfono de cada acompañante (se conservan si cambias la cantidad)
+  document.getElementById('qr-qty').addEventListener('change', function(){
+    const box = document.getElementById('qr-extra');
+    const qty = Number(this.value);
+    for(let i = box.children.length + 2; i <= qty; i++){
+      const row = document.createElement('div');
+      row.className = 'row2';
+      [['name', 'Nombre persona ' + i, 'text', 'Nombre y apellidos', 80],
+       ['phone', 'Teléfono persona ' + i, 'tel', 'Su teléfono', 20]].forEach(function(f){
+        const d = document.createElement('div'); d.className = 'field';
+        const l = document.createElement('label'); l.htmlFor = 'qr-' + f[0] + i; l.textContent = f[1];
+        const inp = document.createElement('input');
+        inp.id = 'qr-' + f[0] + i; inp.type = f[2]; inp.placeholder = f[3]; inp.maxLength = f[4];
+        inp.autocomplete = 'off'; if(f[2] === 'tel') inp.inputMode = 'tel';
+        d.append(l, inp); row.appendChild(d);
+      });
+      box.appendChild(row);
+    }
+    [].forEach.call(box.children, function(row, k){ row.hidden = k + 2 > qty; });
+  });
+  // El navegador puede recordar la cantidad al recargar: pinta los campos ya
+  document.getElementById('qr-qty').dispatchEvent(new Event('change'));
   updatePaymentButton();
 
   function jsonpRequest(url, onSuccess, onError){
@@ -1032,6 +1067,15 @@ footer{border-top:1px solid rgba(255,46,170,.2);padding:56px 0 120px;background:
       document.getElementById(firstBad).focus();
       return;
     }
+    const qty = Number(document.getElementById('qr-qty').value);
+    let extra = '';
+    for(let i = 2; i <= qty; i++){
+      const n = document.getElementById('qr-name' + i), t = document.getElementById('qr-phone' + i);
+      const nv = n.value.trim().replace(/\s+/g,' ');
+      if(nv.length < 3){ showFormMsg('Escribe el nombre completo de la persona ' + i + '.'); n.focus(); return; }
+      if(t.value.replace(/\D/g,'').length < 9){ showFormMsg('Escribe un teléfono válido de la persona ' + i + '.'); t.focus(); return; }
+      extra += '&name' + i + '=' + encodeURIComponent(nv) + '&phone' + i + '=' + encodeURIComponent(t.value.trim());
+    }
 
     const btn = this;
     const oldText = btn.textContent;
@@ -1046,7 +1090,8 @@ footer{border-top:1px solid rgba(255,46,170,.2);padding:56px 0 120px;background:
       '&name=' + encodeURIComponent(name) +
       '&email=' + encodeURIComponent(email) +
       '&phone=' + encodeURIComponent(phone) +
-      '&ticketType=' + encodeURIComponent(type);
+      '&ticketType=' + encodeURIComponent(type) +
+      '&cantidad=' + qty + extra;
 
     function fail(msg){
       reserving = false;
@@ -1064,7 +1109,9 @@ footer{border-top:1px solid rgba(255,46,170,.2);padding:56px 0 120px;background:
       btn.removeAttribute('aria-busy');
       document.getElementById('qr-form').style.display = 'none';
       document.getElementById('qr-ticket-name').textContent = 'Te falta pagar';
-      document.getElementById('qr-ticket-meta').textContent = 'Entrada ' + data.tipo + ' · ' + data.precio + ' €';
+      document.getElementById('qr-ticket-meta').textContent = (data.cantidad > 1
+        ? data.cantidad + ' entradas ' + data.tipo + ' · ' + data.precio + ' € · te llegará un QR por persona'
+        : 'Entrada ' + data.tipo + ' · ' + data.precio + ' €');
       document.getElementById('qr-ticket-code').textContent = 'Tu referencia: ' + data.ref;
       const copy = document.getElementById('qr-copy-ref');
       copy.setAttribute('data-ref', data.ref);
