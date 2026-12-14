@@ -51,6 +51,7 @@
   .field span{display:block;font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);margin:0 0 8px 4px}
   .input{width:100%;padding:15px 16px;border-radius:14px;background:rgba(246,238,220,.05);border:1px solid rgba(255,46,154,.35);font-size:16px;outline:none}
   .input:focus{border-color:var(--pink-l);box-shadow:0 0 0 3px rgba(255,46,154,.2)}
+  select.input{color:inherit;-webkit-text-fill-color:currentColor} select.input option{background:#14081f;color:#fff}
   .btn{width:100%;padding:16px;border-radius:14px;background:var(--grad);color:#180620;font-weight:700;font-size:15px;
     box-shadow:0 6px 24px rgba(255,46,154,.25);transition:transform .15s,opacity .15s}
   .btn:active{transform:scale(.98)}
@@ -94,7 +95,7 @@
   .tile b{display:block;font:400 21px/1.15 'Prata',serif}
   .tile small{display:block;margin-top:5px;font-size:13px;color:var(--mute)}
   .tile .arrow{margin-left:auto;width:20px;height:20px;stroke:var(--dim);fill:none;stroke-width:2;flex:none}
-  .t-scan{--c:var(--pink)} .t-list{--c:var(--cyan)} .t-gastos{--c:#F3C44E}
+  .t-scan{--c:var(--pink)} .t-list{--c:var(--cyan)} .t-gastos{--c:#F3C44E} .t-venta{--c:#7CF29A}
   .del{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);color:var(--dim);font-size:20px;line-height:1;flex:none}
   .item .amt{font-weight:700;font-variant-numeric:tabular-nums;color:var(--pink-l);flex:none}
   .logout{display:block;margin:22px auto 0;font-size:13.5px;color:var(--dim);text-decoration:underline;text-underline-offset:3px;padding:8px}
@@ -196,6 +197,11 @@
       <span><b>Gastos</b><small>Apunta lo que vais pagando</small></span>
       <svg class="arrow" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
     </button>
+    <button class="tile t-venta" data-go="v-venta">
+      <span class="ic"><svg viewBox="0 0 24 24"><path d="M3 9a2 2 0 0 0 0 6v3a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-3a2 2 0 0 0 0-6V6a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1z"/><path d="M14 5v14"/></svg></span>
+      <span><b>Venta en persona</b><small>Entradas que has cobrado tú</small></span>
+      <svg class="arrow" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
     <button class="logout" id="logout">Cerrar sesión</button>
   </section>
 
@@ -220,6 +226,35 @@
         <button class="btn" id="manual-submit" type="submit">Comprobar</button>
       </form>
     </div>
+  </section>
+
+  <!-- VENTA EN PERSONA -->
+  <section class="view" id="v-venta" aria-labelledby="t-venta">
+    <div class="top">
+      <button class="back" data-go="v-home" aria-label="Volver al inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <h2 id="t-venta">Venta en persona</h2>
+    </div>
+    <form id="venta-form" novalidate>
+      <label class="field"><span>Tipo de entrada</span>
+        <select class="input" id="venta-tipo">
+          <option value="Individual">Individual · 11 €</option>
+          <option value="Bronce">Bronce · 42 €</option>
+          <option value="Plata">Plata · 50 €</option>
+          <option value="Golden">Golden · 60 €</option>
+        </select>
+      </label>
+      <label class="field"><span>Nombre completo</span>
+        <input class="input" id="venta-nombre" maxlength="80" placeholder="Nombre y apellidos" autocomplete="off" required>
+      </label>
+      <label class="field"><span>Email (aquí le llega el QR)</span>
+        <input class="input" id="venta-email" type="email" inputmode="email" autocapitalize="off" spellcheck="false" maxlength="120" autocomplete="off" required>
+      </label>
+      <label class="field"><span>Teléfono (opcional)</span>
+        <input class="input" id="venta-tel" type="tel" inputmode="tel" maxlength="20" autocomplete="off">
+      </label>
+      <button class="btn" id="venta-btn" type="submit" style="margin-top:6px">Registrar y enviar QR</button>
+      <p class="msg" id="venta-msg" role="alert"></p>
+    </form>
   </section>
 
   <!-- GASTOS -->
@@ -520,6 +555,28 @@
     }, function(){
       $('gasto-btn').disabled = false; $('gasto-btn').textContent = 'Añadir gasto';
       $('gasto-msg').textContent = 'Sin conexión, inténtalo de nuevo';
+    });
+  });
+
+  $('venta-form').addEventListener('submit', function(e){
+    e.preventDefault();
+    const tipo = $('venta-tipo').value, nombre = $('venta-nombre').value.trim(), email = $('venta-email').value.trim();
+    if(nombre.length < 3){ $('venta-msg').textContent = 'Escribe el nombre completo'; return; }
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ $('venta-msg').textContent = 'Email no válido'; return; }
+    if(!confirm('¿Registrar 1 entrada ' + tipo + ' pagada a nombre de ' + nombre + ' y enviar el QR a ' + email + '?')) return;
+    $('venta-msg').textContent = '';
+    $('venta-btn').disabled = true; $('venta-btn').textContent = 'Enviando…';
+    // Solo JSONP: smartRequest repite la petición si fetch falla y podría crear la entrada dos veces
+    jsonpRequest(api('ventaManual', '&tipo=' + encodeURIComponent(tipo) + '&name=' + encodeURIComponent(nombre) +
+      '&email=' + encodeURIComponent(email) + '&phone=' + encodeURIComponent($('venta-tel').value.trim())), function(d){
+      $('venta-btn').disabled = false; $('venta-btn').textContent = 'Registrar y enviar QR';
+      if(!d || !d.ok){ $('venta-msg').textContent = (d && d.error) || 'No se pudo guardar'; return; }
+      $('venta-msg').textContent = '✅ ' + nombre + ' · ' + d.codigo + (d.enviado ? ' · QR enviado' : ' · guardada, el email sale en unos minutos');
+      $('venta-nombre').value = ''; $('venta-email').value = ''; $('venta-tel').value = '';
+    }, function(){
+      // Sin respuesta no sabemos si se guardó: no reintentar a ciegas para no duplicar
+      $('venta-btn').disabled = false; $('venta-btn').textContent = 'Registrar y enviar QR';
+      $('venta-msg').textContent = 'Sin respuesta. Mira la hoja antes de repetir, puede que ya se haya guardado';
     });
   });
 
