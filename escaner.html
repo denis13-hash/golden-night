@@ -488,6 +488,14 @@
         t.ganancia = (t.ingresos || 0) - t.coste;
         t.nota = conCoste + ' × 9 € de coste · ' + Math.max((t.vendidas || 0) - 10, 0) + ' sin coste';
       }
+      // Golden: 2 entradas son del sorteo, no suman ni ingresos ni coste
+      if(t.tipo === 'Golden'){
+        const sorteo = Math.min(t.vendidas || 0, 2);
+        t.ingresos = Math.max((t.ingresos || 0) - sorteo * 60, 0);
+        t.coste = Math.max((t.coste || 0) - sorteo * 48, 0);
+        t.ganancia = t.ingresos - t.coste;
+        if(sorteo) t.nota = sorteo + ' del sorteo sin contar';
+      }
       ing += t.ingresos || 0; coste += t.coste || 0;
       const li = document.createElement('li');
       const n = document.createElement('span'); n.textContent = t.tipo;
